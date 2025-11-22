@@ -4,8 +4,393 @@
    <meta charset="UTF-8">
    <meta name="viewport" content="width=device-width, initial-scale=1.0">
    <title>Генератор писем из шаблона</title>
+   <script src="https://cdnjs.cloudflare.com/ajax/libs/pizzip/3.1.4/pizzip.js"></script>
    <script src="https://cdnjs.cloudflare.com/ajax/libs/docxtemplater/3.42.3/docxtemplater.js"></script>
-   <script src="https://cdnjs.cloudflare.com/ajax/libs/pizzip/3.1.4/pizzip.min.js"></script>
+   <script src="https://cdnjs.cloudflare.com/ajax/libs/FileSaver.js/2.0.5/FileSaver.min.js"></script>
+   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+   <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+   <style>
+       * {
+           margin: 0;
+           padding: 0;
+           box-sizing: border-box;
+       }
+
+       body {
+           font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+           background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+           min-height: 100vh;
+           display: flex;
+           align-items: center;
+           justify-content: center;
+           padding: 20px;
+       }
+
+       .container {
+           background: white;
+           border-radius: 20px;
+           box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+           max-width: 600px;
+           width: 100%;
+           padding: 40px;
+       }
+
+       h1 {
+           color: #333;
+           margin-bottom: 10px;
+           font-size: 28px;
+           text-align: center;
+       }
+
+       .subtitle {
+           color: #666;
+           text-align: center;
+           margin-bottom: 30px;
+           font-size: 14px;
+       }
+
+       .upload-section {
+           margin-bottom: 25px;
+       }
+
+       .upload-label {
+           display: block;
+           font-weight: 600;
+           color: #333;
+           margin-bottom: 8px;
+           font-size: 14px;
+       }
+
+       .file-input-wrapper {
+           position: relative;
+           overflow: hidden;
+           display: inline-block;
+           width: 100%;
+       }
+
+       .file-input-wrapper input[type=file] {
+           position: absolute;
+           left: -9999px;
+       }
+
+       .file-input-label {
+           display: flex;
+           align-items: center;
+           justify-content: center;
+           padding: 15px;
+           background: #f8f9fa;
+           border: 2px dashed #dee2e6;
+           border-radius: 10px;
+           cursor: pointer;
+           transition: all 0.3s ease;
+           color: #666;
+       }
+
+       .file-input-label:hover {
+           border-color: #667eea;
+           background: #f0f1ff;
+       }
+
+       .file-input-label.has-file {
+           border-color: #28a745;
+           background: #d4edda;
+           color: #155724;
+       }
+
+       .file-icon {
+           margin-right: 10px;
+           font-size: 20px;
+       }
+
+       .generate-btn {
+           width: 100%;
+           padding: 15px;
+           background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+           color: white;
+           border: none;
+           border-radius: 10px;
+           font-size: 16px;
+           font-weight: 600;
+           cursor: pointer;
+           transition: transform 0.2s ease, box-shadow 0.2s ease;
+           margin-top: 20px;
+       }
+
+       .generate-btn:hover:not(:disabled) {
+           transform: translateY(-2px);
+           box-shadow: 0 10px 20px rgba(102, 126, 234, 0.4);
+       }
+
+       .generate-btn:disabled {
+           background: #ccc;
+           cursor: not-allowed;
+       }
+
+       .status {
+           margin-top: 20px;
+           padding: 15px;
+           border-radius: 10px;
+           text-align: center;
+           font-size: 14px;
+           display: none;
+       }
+
+       .status.success {
+           background: #d4edda;
+           color: #155724;
+           border: 1px solid #c3e6cb;
+       }
+
+       .status.error {
+           background: #f8d7da;
+           color: #721c24;
+           border: 1px solid #f5c6cb;
+       }
+
+       .status.info {
+           background: #d1ecf1;
+           color: #0c5460;
+           border: 1px solid #bee5eb;
+       }
+
+       .progress {
+           margin-top: 15px;
+           display: none;
+       }
+
+       .progress-bar {
+           width: 100%;
+           height: 8px;
+           background: #e9ecef;
+           border-radius: 10px;
+           overflow: hidden;
+       }
+
+       .progress-fill {
+           height: 100%;
+           background: linear-gradient(90deg, #667eea 0%, #764ba2 100%);
+           width: 0%;
+           transition: width 0.3s ease;
+       }
+
+       .progress-text {
+           text-align: center;
+           margin-top: 8px;
+           font-size: 12px;
+           color: #666;
+       }
+
+       @keyframes spin {
+           0% { transform: rotate(0deg); }
+           100% { transform: rotate(360deg); }
+       }
+
+       .spinner {
+           display: inline-block;
+           width: 14px;
+           height: 14px;
+           border: 2px solid #f3f3f3;
+           border-top: 2px solid #667eea;
+           border-radius: 50%;
+           animation: spin 1s linear infinite;
+           margin-left: 10px;
+       }
+   </style>
+</head>
+<body>
+   <div class="container">
+       <h1>📧 Генератор писем</h1>
+       <p class="subtitle">Загрузите шаблон Word и список Excel для создания персонализированных документов</p>
+
+       <div class="upload-section">
+           <label class="upload-label">1. Шаблон письма (Word)</label>
+           <div class="file-input-wrapper">
+               <input type="file" id="wordFile" accept=".docx" />
+               <label for="wordFile" class="file-input-label" id="wordLabel">
+                   <span class="file-icon">📄</span>
+                   <span>Выберите файл .docx</span>
+               </label>
+           </div>
+       </div>
+
+       <div class="upload-section">
+           <label class="upload-label">2. Список фамилий (Excel)</label>
+           <div class="file-input-wrapper">
+               <input type="file" id="excelFile" accept=".xlsx,.xls" />
+               <label for="excelFile" class="file-input-label" id="excelLabel">
+                   <span class="file-icon">📊</span>
+                   <span>Выберите файл .xlsx</span>
+               </label>
+           </div>
+       </div>
+
+       <button class="generate-btn" id="generateBtn" disabled>
+           Создать документы
+       </button>
+
+       <div class="progress" id="progress">
+           <div class="progress-bar">
+               <div class="progress-fill" id="progressFill"></div>
+           </div>
+           <div class="progress-text" id="progressText">Обработка: 0%</div>
+       </div>
+
+       <div class="status" id="status"></div>
+   </div>
+
+   <script>
+       let wordFileData = null;
+       let surnames = [];
+
+       const wordInput = document.getElementById('wordFile');
+       const excelInput = document.getElementById('excelFile');
+       const wordLabel = document.getElementById('wordLabel');
+       const excelLabel = document.getElementById('excelLabel');
+       const generateBtn = document.getElementById('generateBtn');
+       const status = document.getElementById('status');
+       const progress = document.getElementById('progress');
+       const progressFill = document.getElementById('progressFill');
+       const progressText = document.getElementById('progressText');
+
+       wordInput.addEventListener('change', handleWordFile);
+       excelInput.addEventListener('change', handleExcelFile);
+       generateBtn.addEventListener('click', generateDocuments);
+
+       function handleWordFile(e) {
+           const file = e.target.files[0];
+           if (file) {
+               const reader = new FileReader();
+               reader.onload = function(event) {
+                   wordFileData = event.target.result;
+                   wordLabel.classList.add('has-file');
+                   wordLabel.innerHTML = `<span class="file-icon">✅</span><span>${file.name}</span>`;
+                   checkReadyToGenerate();
+               };
+               reader.readAsArrayBuffer(file);
+           }
+       }
+
+       function handleExcelFile(e) {
+           const file = e.target.files[0];
+           if (file) {
+               const reader = new FileReader();
+               reader.onload = function(event) {
+                   try {
+                       const data = new Uint8Array(event.target.result);
+                       const workbook = XLSX.read(data, { type: 'array' });
+                       const firstSheet = workbook.Sheets[workbook.SheetNames[0]];
+                       const jsonData = XLSX.utils.sheet_to_json(firstSheet, { header: 1 });
+                       
+                       surnames = [];
+                       for (let i = 1; i < jsonData.length; i++) {
+                           if (jsonData[i][0]) {
+                               surnames.push(String(jsonData[i][0]).trim());
+                           }
+                       }
+                       
+                       if (surnames.length === 0) {
+                           showStatus('Файл Excel пустой или не содержит фамилий', 'error');
+                           return;
+                       }
+                       
+                       excelLabel.classList.add('has-file');
+                       excelLabel.innerHTML = `<span class="file-icon">✅</span><span>${file.name} (${surnames.length} фамилий)</span>`;
+                       checkReadyToGenerate();
+                   } catch (error) {
+                       showStatus('Ошибка чтения Excel файла: ' + error.message, 'error');
+                   }
+               };
+               reader.readAsArrayBuffer(file);
+           }
+       }
+
+       function checkReadyToGenerate() {
+           if (wordFileData && surnames.length > 0) {
+               generateBtn.disabled = false;
+           }
+       }
+
+       async function generateDocuments() {
+           generateBtn.disabled = true;
+           generateBtn.innerHTML = 'Создание документов<span class="spinner"></span>';
+           progress.style.display = 'block';
+           status.style.display = 'none';
+
+           try {
+               const zip = new JSZip();
+               const folder = zip.folder('Письма');
+
+               for (let i = 0; i < surnames.length; i++) {
+                   const surname = surnames[i];
+                   
+                   // Обновляем прогресс
+                   const progressPercent = Math.round(((i + 1) / surnames.length) * 100);
+                   progressFill.style.width = progressPercent + '%';
+                   progressText.textContent = `Обработка: ${progressPercent}% (${i + 1}/${surnames.length})`;
+
+                   // Создаем документ
+                   const zipDoc = new PizZip(wordFileData);
+                   const doc = new window.docxtemplater(zipDoc, {
+                       paragraphLoop: true,
+                       linebreaks: true,
+                   });
+
+                   // Заменяем ФАМИЛИЯ на текущую фамилию
+                   doc.setData({ ФАМИЛИЯ: surname });
+                   
+                   try {
+                       doc.render();
+                   } catch (error) {
+                       console.error('Ошибка при замене текста:', error);
+                       // Используем альтернативный метод замены
+                       const content = zipDoc.files['word/document.xml'].asText();
+                       const newContent = content.replace(/ФАМИЛИЯ/g, surname);
+                       zipDoc.file('word/document.xml', newContent);
+                   }
+
+                   const output = doc.getZip().generate({ 
+                       type: 'blob',
+                       mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+                   });
+
+                   folder.file(`${surname}.docx`, output);
+                   
+                   // Небольшая задержка для отображения прогресса
+                   await new Promise(resolve => setTimeout(resolve, 50));
+               }
+
+               // Создаем zip архив
+               showStatus('Создание архива...', 'info');
+               const content = await zip.generateAsync({ type: 'blob' });
+               saveAs(content, 'Письма.zip');
+
+               showStatus(`✅ Успешно создано ${surnames.length} документов! Архив загружен.`, 'success');
+               progress.style.display = 'none';
+
+           } catch (error) {
+               showStatus('Ошибка при создании документов: ' + error.message, 'error');
+               console.error(error);
+           } finally {
+               generateBtn.disabled = false;
+               generateBtn.innerHTML = 'Создать документы';
+           }
+       }
+
+       function showStatus(message, type) {
+           status.textContent = message;
+           status.className = 'status ' + type;
+           status.style.display = 'block';
+       }
+   </script>
+</body>
+</html><!DOCTYPE html>
+<html lang="ru">
+<head>
+   <meta charset="UTF-8">
+   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+   <title>Генератор писем из шаблона</title>
+   <script src="https://cdnjs.cloudflare.com/ajax/libs/pizzip/3.1.4/pizzip.js"></script>
+   <script src="https://cdnjs.cloudflare.com/ajax/libs/docxtemplater/3.42.3/docxtemplater.js"></script>
    <script src="https://cdnjs.cloudflare.com/ajax/libs/FileSaver.js/2.0.5/FileSaver.min.js"></script>
    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
